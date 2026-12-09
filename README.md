@@ -1,17 +1,15 @@
 # omniguard-infra
 
-Infraestructura local de OmniGuard SOC con Docker Compose.
+Infraestructura contenerizada de **OmniGuard SOC** desplegada en la nube (**DigitalOcean**, `165.227.121.157`) mediante Docker Compose.
 
 ## Servicios
 
-- Redis: bus `network_events`.
-- PostgreSQL: activos, servicios, alertas y caché NVD.
-- Analizador Python: detección, persistencia y alertas.
-- Worker Python opcional: escaneo TCP limitado a IPs autorizadas.
-- Sensor C++: captura del tráfico propio del host, eventos y métricas reales con TTL en Redis.
-- `cve-sync`: consulta exclusiva de la API NVD 2.0.
-
-Telegram no forma parte de esta integración.
+- **Redis (`omniguard-redis`):** Bus `network_events`, caché de métricas por dispositivo (`metrics:traffic:<sensor_id>:latest`) y soporte de sesiones.
+- **PostgreSQL (`omniguard-postgres`):** Base de datos con esquemas `iam`, `assets` y `alerts`.
+- **Core Backend (`omniguard-core`):** API REST en Java 21 / Spring Boot 3.2 que recibe la telemetría M2M enviada por los ejecutables Windows (`OmniGuard-SOC.exe` / `omniguard-sensor.exe`) y atiende a la consola web.
+- **Analizador Python (`omniguard-analyzer`):** Detección heurística NIDS, persistencia en PostgreSQL y alertas a Discord.
+- **Sincronizador NVD (`omniguard-cve-sync`):** Consulta exclusiva de la API NVD 2.0 para correlación de CVEs.
+- **Frontend Web (`omniguard-frontend`):** Consola React 19 servida por Nginx en `http://165.227.121.157` (puertos 80/443) con proxy inverso hacia el backend.
 
 ## Inicio rápido
 
@@ -91,40 +89,10 @@ El analizador guarda en PostgreSQL:
 PostgreSQL debe ser saludable antes de iniciar el analizador. Si la base está
 temporalmente fuera, el analizador registrará el error y seguirá escuchando Redis.
 
-## Estado actual
+## Estado actual del despliegue
 
-- Redis, PostgreSQL, sensor y analizador están dockerizados.
-- El worker de escaneo activo es opcional, con allowlist exacta y perfil Compose separado.
-- El sensor captura en modo no promiscuo y añade un filtro BPF para las IP propias de la interfaz.
-- Las pruebas C++ se ejecutan durante la construcción del sensor.
-- Las tablas `iam`, `assets`, `alerts` y `nvd` existen en PostgreSQL.
-- El analizador persiste activos, servicios y alertas.
-- El sincronizador NVD consume CPE registrados.
-- Discord permanece disponible en el analizador.
-- Telegram no forma parte del proyecto.
-
-## Pendiente para el compañero backend
-
-El propietario de `omniguard-core-java` debe implementar:
-
-- API REST para activos, servicios, alertas y CVEs.
-- Arquitectura hexagonal estricta.
-- PASETO y cookies `HttpOnly`.
-- Usuarios, roles y permisos IAM.
-- Contrato HTTP para recibir alertas validadas.
-- Repositorios JPA para PostgreSQL.
-
-Redis y PostgreSQL no deben exponerse al navegador.
-
-## Pendiente para el compañero frontend
-
-El propietario de `omniguard-frontend-react` debe implementar:
-
-- Dashboard Blue Team.
-- Vistas de activos y servicios.
-- Alertas MEDIUM/HIGH y filtros.
-- Severidad, descripción y CVSS de CVEs.
-- Gestión visual de usuarios si el backend la habilita.
-- Actualización periódica o tiempo real mediante la API Java.
-
-El frontend no captura tráfico ni accede directamente a Redis/PostgreSQL.
+- La plataforma completa (PostgreSQL, Redis, Core Java, Analizador Python, `cve-sync` y Frontend Nginx) se encuentra desplegada y operando en **DigitalOcean (`165.227.121.157`)** mediante `docker-compose.cloud.yml`.
+- Los sensores en equipos Windows se distribuyen mediante el instalador `OmniGuard-SOC-Setup.exe`, que ejecuta el lanzador `OmniGuard-SOC.exe` y el sensor `omniguard-sensor.exe` comunicándose directamente por HTTP/HTTPS con el backend en DigitalOcean.
+- Los esquemas `iam`, `assets` y `alerts` operan en PostgreSQL 16 con migraciones Flyway.
+- El Core Java implementa Arquitectura Hexagonal, autenticación PASETO v4 en cookies `HttpOnly`, Argon2id, RBAC, Rate Limiting con Bucket4j y Server-Sent Events (SSE).
+- El Frontend React 19 + Nginx expone la consola SOC en `http://165.227.121.157` sin exponer Redis ni PostgreSQL al exterior.
